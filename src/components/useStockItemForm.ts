@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { useStore, useCurrentUser, newId } from '../data/store'
 import type { StockItem, StockLevel } from '../data/types'
-import { levelOf, move, sortedLocations } from '../data/stock'
+import { countOf, levelOf, move, sortedLocations } from '../data/stock'
 
 export type LevelDraft = { locationId: string; min: string; topUp: string; start: string }
 
 // Form state and save for creating or editing a stock item, shared by the
 // field sheet and the office modal. A new item's starting counts are saved as
-// "stock take" movements so its history starts from day one.
+// "stock take" movements so its history starts from day one. Changing an
+// existing item's count saves the difference as an "adjusted" movement, so the
+// history still adds up to the count.
 export function useStockItemForm(item?: StockItem) {
   const { state, dispatch } = useStore()
   const { user } = useCurrentUser()
@@ -21,14 +23,15 @@ export function useStockItemForm(item?: StockItem) {
   const [levels, setLevels] = useState<LevelDraft[]>(() =>
     locations.map((l) => {
       const lv = item ? levelOf(state, item.id, l.id) : undefined
-      return { locationId: l.id, min: lv ? String(lv.min) : '0', topUp: lv ? String(lv.topUp) : '0', start: '0' }
+      return { locationId: l.id, min: lv ? String(lv.min) : '0', topUp: lv ? String(lv.topUp) : '0', start: lv ? String(lv.count) : '0' }
     }),
   )
 
   const setLevel = (locationId: string, key: keyof Omit<LevelDraft, 'locationId'>, value: string) =>
     setLevels((ls) => ls.map((l) => (l.locationId === locationId ? { ...l, [key]: value } : l)))
 
-  const valid = name.trim().length > 0
+  const countOk = (v: string) => v.trim() !== '' && Number.isFinite(Number(v)) && Number(v) >= 0
+  const valid = name.trim().length > 0 && levels.every((l) => countOk(l.start))
 
   const save = () => {
     if (!valid) return
@@ -52,6 +55,13 @@ export function useStockItemForm(item?: StockItem) {
         .filter((l) => (Number(l.start) || 0) > 0)
         .map((l) => move(next.id, l.locationId, Number(l.start), 'counted', { employeeId: user?.id, note: 'Starting count' }))
       if (starts.length) dispatch({ type: 'STOCK_MOVEMENTS', movements: starts })
+    } else {
+      // Compare with the count as it is now, so a +/- made elsewhere meanwhile isn't undone twice.
+      const changes = levels
+        .map((l) => ({ l, delta: Number(l.start) - countOf(state, item.id, l.locationId) }))
+        .filter(({ delta }) => delta !== 0)
+        .map(({ l, delta }) => move(item.id, l.locationId, delta, 'adjusted', { employeeId: user?.id, note: 'Count edited' }))
+      if (changes.length) dispatch({ type: 'STOCK_MOVEMENTS', movements: changes })
     }
   }
 
