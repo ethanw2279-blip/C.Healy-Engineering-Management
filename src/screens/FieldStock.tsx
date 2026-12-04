@@ -188,7 +188,7 @@ export function ItemSheet({ inModal, item, onClose }: { inModal?: boolean; item?
 
       <table className="stk-levels">
         <thead>
-          <tr><th />{item && <th>Count</th>}{!item && <th>Count now</th>}<th>Alert at</th><th>Top up to</th></tr>
+          <tr><th />{item ? <th>Count</th> : <th>Count now</th>}<th>Alert at</th><th>Top up to</th></tr>
         </thead>
         <tbody>
           {f.locations.map((l) => {
@@ -196,7 +196,7 @@ export function ItemSheet({ inModal, item, onClose }: { inModal?: boolean; item?
             return (
               <tr key={l.id}>
                 <td>{l.name}</td>
-                <td>{item ? fmtNum(countOf(state, item.id, l.id)) : <input inputMode="decimal" value={d.start} onChange={(e) => f.setLevel(l.id, 'start', e.target.value)} />}</td>
+                <td>{canManage ? <input inputMode="decimal" aria-label={`Count in ${l.name}`} value={d.start} onChange={(e) => f.setLevel(l.id, 'start', e.target.value)} /> : fmtNum(item ? countOf(state, item.id, l.id) : 0)}</td>
                 <td>{canManage ? <input inputMode="decimal" value={d.min} onChange={(e) => f.setLevel(l.id, 'min', e.target.value)} /> : d.min}</td>
                 <td>{canManage ? <input inputMode="decimal" value={d.topUp} onChange={(e) => f.setLevel(l.id, 'topUp', e.target.value)} /> : d.topUp}</td>
               </tr>
@@ -204,7 +204,7 @@ export function ItemSheet({ inModal, item, onClose }: { inModal?: boolean; item?
           })}
         </tbody>
       </table>
-      {canManage && <p className="stk-hint">Alert at: you get a low-stock alert at or below this number (0 = no alerts). Top up to: how many the shopping list suggests buying back up to.</p>}
+      {canManage && <p className="stk-hint">{item ? 'Count: type the real amount and save; the difference is logged as an adjustment. ' : ''}Alert at: you get a low-stock alert at or below this number (0 = no alerts). Top up to: how many the shopping list suggests buying back up to.</p>}
 
       {item && (
         <>
